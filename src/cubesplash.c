@@ -187,7 +187,7 @@ CRESULT CUBESPLASH_FROMMEMORY(CUBESPLASH *v, const char *fileType, const unsigne
     float stepSize = size * 1.2f;
     float offsetX = -(img.width * stepSize) / 2.0f + stepSize / 2.0f;
     float offsetY = (img.height * stepSize) / 2.0f - stepSize / 2.0f;
-    float maxDist = 60.0f; // Iets minder extreem voor Android
+    float maxDist = size; // Iets minder extreem voor Android
 
     for (int i = 0, idx = 0; i < totalPixels; i++) {
         if (pixels[i].a == 0) continue;
@@ -204,9 +204,9 @@ CRESULT CUBESPLASH_FROMMEMORY(CUBESPLASH *v, const char *fileType, const unsigne
         instances[idx].startPos.z = ((float)rand()/(float)RAND_MAX - 0.5f) * maxDist;
 
         // Kleur (gebruik pixels[i] want 'p' bestaat hier niet)
-        instances[idx].color.x = pixels[i].r/255.0f;
-        instances[idx].color.y = pixels[i].g/255.0f;
-        instances[idx].color.z = pixels[i].b/255.0f;
+        instances[idx].color.x = 0.5f + ((float)(rand()%50)) / 100;//pixels[i].r/255.0f;
+        instances[idx].color.y = 0.1f + ((float)(rand()%10)) / 100;//pixels[i].g/255.0f;
+        instances[idx].color.z = 0;//pixels[i].b/255.0f;
         instances[idx].color.w = pixels[i].a/255.0f;
         idx++;
     }
@@ -280,7 +280,7 @@ CRESULT CUBESPLASH_FROMIMAGE(CUBESPLASH *v, const Image *img, float duration, in
     float stepSize = size * 1.2f;
     float offsetX = -(w * stepSize) / 2.0f + stepSize / 2.0f;
     float offsetY = (h * stepSize) / 2.0f - stepSize / 2.0f;
-    float maxDist = 52.0f;
+    float maxDist = 42.0f;
 
     int totalPixels = w * h;
     for (int i = 0, idx = 0; i < totalPixels; i++) {

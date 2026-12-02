@@ -4,14 +4,22 @@
 #define STATELOGO_STEPCAMERA 20
 #define STATELOGO_STEPYVONTA 50
 #define STATELOGO_STEPMARLON 70
+#define STATELOGO_LIGHTS 80
 
 typedef struct {
     Camera camera;
     CUBESPLASH *yvontasplash;
     CUBESPLASH *marlonsplash;
+    LCUSRELAY *lights;
 } STATELOGO;
 
 STATELOGO *statelogo;
+
+const char *getenv_or2(const char *name, const char *default_value) 
+{
+    const char *value = getenv(name);
+    return (value != NULL) ? value : default_value;
+}
 
 CRESULT STATELOGO_START(int step)
 {
@@ -24,11 +32,12 @@ CRESULT STATELOGO_START(int step)
             {
                 return CFAILED;
             }
+            memset(statelogo, 0, sizeof(STATELOGO));
         } break;
         case STATELOGO_STEPCAMERA:
         {
-            statelogo->camera.position   = (Vector3){ 0.0f, -0.16f, 25.0f };
-            statelogo->camera.target     = (Vector3){ 0.0f, -0.4f, 0.0f };
+            statelogo->camera.position   = (Vector3){ 0.0f, 0.0f, 12.0f };
+            statelogo->camera.target     = (Vector3){ 0.0f, 0.0f, 0.0f };
             statelogo->camera.up         = (Vector3){ 0.0f, 1.0f, 0.0f };
             statelogo->camera.fovy       = 90.0f;
             statelogo->camera.projection = CAMERA_PERSPECTIVE;
@@ -49,7 +58,7 @@ CRESULT STATELOGO_START(int step)
                 statelogo->yvontasplash = NULL;
                 return CFAILED;
             } 
-            if(CUBESPLASH_FROMMEMORY(statelogo->yvontasplash, ".png", filedata, datasize, 2.0f, 52, 0.f) == CFAILED)
+            if(CUBESPLASH_FROMMEMORY(statelogo->yvontasplash, ".png", filedata, datasize, 3.0f, 42, 0.f) == CFAILED)
             {
                 CUBESPLASH_DESTROY(statelogo->yvontasplash);
                 statelogo->yvontasplash = NULL;
@@ -82,6 +91,19 @@ CRESULT STATELOGO_START(int step)
             }
             UnloadFileData(filedata);*/
         } break;
+        case STATELOGO_LIGHTS:
+        {
+          const char *isenable = getenv_or2("PERSONACLIENT_LCUSRELAYENABLE", "false");
+          const char *device = getenv_or2("PERSONACLIENT_LCUSRELAYDEVICE", "/dev/ttyUSB0");
+          if(isenable && device && strcmp((char*)isenable, "true") == 0)
+          {
+            statelogo->lights = LCUSRELAY_CREATE((char*)device, 1);
+          }        
+          if(statelogo->lights)
+          {
+            LCUSRELAY_SET(statelogo->lights, true);
+          }   
+        } break;
     }
     return CSUCCESS;
 }
@@ -109,19 +131,33 @@ CRESULT STATELOGO_FINISH(int step)
             //cubesplash_destroy(statelogo->marlonsplash);
             //statelogo->marlonsplash = NULL;
         } break;
+        case STATELOGO_LIGHTS:
+        {
+          if(statelogo->lights)
+          {
+            LCUSRELAY_DESTROY(statelogo->lights, true);
+          }
+        } break;
     }
     return CSUCCESS;
 }
 
-BOOL STATELOGO_RENDER(float dt)
+BOOL STATELOGO_RENDER(void *display, float dt)
 {
+  //Color topBlue   = (Color){ 10, 32, 68, 255 };
+  //Color horizonBlue = (Color){ 46, 98, 156, 255 };
+  //DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), topBlue, horizonBlue);
+  
+  FALINGBLOCKS2(0, dt);
+
+
   CUBESPLASH_UPDATE(statelogo->yvontasplash, dt);
   BeginMode3D(statelogo->camera);
   CUBESPLASH_DRAW(statelogo->yvontasplash, statelogo->camera);
   EndMode3D();
     
   if(statelogo->yvontasplash->timeElapsed > 5.f)
-  {
+  { 
     return FALSE;
   }
     

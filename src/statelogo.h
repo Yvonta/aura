@@ -7,7 +7,9 @@
 #include "linkedlist.h"
 #include "log.h"
 #include "cubesplash.h"
+#include "lcusrelay.h"
+#include "falingblocks.h"
 
 CRESULT STATELOGO_START(int step);
 CRESULT STATELOGO_FINISH(int step);
-BOOL STATELOGO_RENDER(float dt);
+BOOL STATELOGO_RENDER(void*, float dt);

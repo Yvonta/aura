@@ -1,0 +1,26 @@
+#pragma once
+
+#include "commons.h"
+#include "config.h"
+#include "linkedlist.h"
+#include "log.h"
+
+
+typedef struct {
+} DISPLAYTEXT;
+
+DISPLAYTEXT *DISPLAYTEXT_CREATE(char *title);
+void DISPLAYTEXT_DESTROY(DISPLAYTEXT *v);
+int DISPLAYTEXT_SHOULDCLOSE(DISPLAYTEXT *v);
+void DISPLAYTEXT_BEGIN(DISPLAYTEXT *v);
+void DISPLAYTEXT_END(DISPLAYTEXT *v);
+int DISPLAYTEXT_WIDTH(DISPLAYTEXT *v);
+int DISPLAYTEXT_HEIGHT(DISPLAYTEXT *v);
+void DISPLAYTEXT_BEGIN3D(DISPLAYTEXT *v);
+void DISPLAYTEXT_END3D(DISPLAYTEXT *v);
+
+
+
+
+
+

@@ -1,0 +1,39 @@
+#pragma once
+
+#include "display3d.h"
+#include "displaytext.h"
+
+typedef enum DISPLAYTYPE {
+    DISPLAYTYPE_NONE = 0,
+    DISPLAYTYPE_TEXT = 1,
+    DISPLAYTYPE_3D   = 2
+} DISPLAYTYPE;
+
+typedef void *(*DISPLAY_CREATEFUN)(char *title);
+typedef void *(*DISPLAY_DESTROYFUN)(void *v);
+typedef int (*DISPLAY_SHOULDCLOSEFUN)(void *v);
+typedef void (*DISPLAY_BEGINFUN)(void *v);
+typedef void (*DISPLAY_ENDFUN)(void *v);
+typedef int (*DISPLAY_WIDTHFUN)(void *v);
+typedef int (*DISPLAY_HEIGHTFUN)(void *v);
+typedef void (*DISPLAY_BEGIN3DFUN)(void *v);
+typedef void (*DISPLAY_END3DFUN)(void *v);
+
+
+extern DISPLAY_CREATEFUN DISPLAY_CREATE;
+extern DISPLAY_DESTROYFUN DISPLAY_DESTROY;
+extern DISPLAY_SHOULDCLOSEFUN DISPLAY_SHOULDCLOSE;
+extern DISPLAY_BEGINFUN DISPLAY_BEGIN;
+extern DISPLAY_ENDFUN DISPLAY_END;
+extern DISPLAY_WIDTHFUN DISPLAY_WIDTH;
+extern DISPLAY_HEIGHTFUN DISPLAY_HEIGHT;
+extern DISPLAY_BEGIN3DFUN DISPLAY_BEGIN3D;
+extern DISPLAY_END3DFUN DISPLAY_END3D;
+
+
+extern DISPLAYTYPE displaymanager_type;
+
+void DISPLAYMANAGER_SELECTTEXT();
+void DISPLAYMANAGER_SELECT3D();
+
+

@@ -52,7 +52,7 @@ void SUBTITLES_DRAW(SUBTITLES *v, int screenwidth, int screenheight) {
     int fontsize = 20;
     int textwidth = MeasureText(v->text, fontsize);
     int posx = (screenwidth - textwidth) / 2;
-    int posy = screenheight - 70;
+    int posy = screenheight - 150;
     int padding = 12;
 
     // Semi-transparent backdrop for legibility

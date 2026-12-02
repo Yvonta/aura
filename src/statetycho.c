@@ -1,9 +1,11 @@
 #include "statetycho.h"
 
-#define STREAM_CHUNK_SIZE (4096 / 2)
+//#define MINIAUDIO_IMPLEMENTATION
+//#include "miniaudio.h"
+
+#define STREAM_CHUNK_SIZE 2048 // 4096 / 2
 #define SAMPLE_RATE 16000
-#define PREBUFFER_MIN_FRAMES 4096 // Pre-buffer ~0.5 seconds before starting playback
-#define VAD_THRESHOLD 0.4f
+#define PREBUFFER_MIN_FRAMES 16
 #define SILENCE_TIMEOUT_SEC 2.0f
 
 #define GAINNUMFRAMES 512
@@ -33,9 +35,34 @@ typedef struct {
     SUBTITLES *subtitles;
     BOOL micpermissiongranted;
     BOOL micinitialized;
+    SpectrumAnalyzer *sa;
+    float lasttime;
+    float vadthreshold;
+    LCUSRELAY *lights;
+    
+    // voice profile
+    BOOL isvoiceprofilefirst;
+    float voiceprofile[VOICE_NUM_BANDS];
+    float firstprofile[VOICE_NUM_BANDS];
+    float voiceindicator;
+    CLONEMANAGER *clonemanager;
+    Camera camera;
+    
+    float rmsout;
 } STATETYCHO;
 
 static STATETYCHO *v = NULL;
+
+double STATETYCHO_MONOTONICSECONDS()
+{
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+  {
+    return 0.f;
+  }
+  return (double)(ts.tv_sec + ts.tv_nsec * 1e-9);
+}
+
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -134,13 +161,21 @@ void STATETYCHO_MICCALLBACK(ma_device* pDevice, void* pOutput, const void* pInpu
 {
   STATETYCHO *state = (STATETYCHO *)pDevice->pUserData;
   if (!state || !pInput) return;
-  
+   
+  float now = STATETYCHO_MONOTONICSECONDS();
+  float dt = now - v->lasttime;
+  state->lasttime = now;
+  if(state->sa)
+  {
+    Spectrum_Update(state->sa, pInput, frameCount, dt);
+  }
+ 
   if(v->isassistanttalking)
   {
      return;
   }
-
-  const short *inputsamples = (const short *)pInput;
+  
+  const short *inputsamples = (const short *)pInput;  
   
   float sum = 0.0f;
   for (int i = 0; i < frameCount; i++)
@@ -152,7 +187,7 @@ void STATETYCHO_MICCALLBACK(ma_device* pDevice, void* pOutput, const void* pInpu
 
   float chunkduration = (float)frameCount / 16000.0f;
 
-  if (rms >= VAD_THRESHOLD)
+  if (rms >= v->vadthreshold)
   {
      v->isspeaking = TRUE;
      v->silenceduration = 0.0f;
@@ -175,16 +210,29 @@ void STATETYCHO_MICCALLBACK(ma_device* pDevice, void* pOutput, const void* pInpu
   
   if(v->isspeaking && RINGBUFFER_AVAILABLEWRITE(state->micrb) >= (int)frameCount)
   {
-    short samples[STREAM_CHUNK_SIZE];
-    int len = frameCount;
-    if(len > STREAM_CHUNK_SIZE)
-    {
-      return;
-    }
-    memcpy(samples, inputsamples, len);
-    AUDIOGAIN_FILTER(samples, len, v->inframecount++, v->inmax, GAINNUMFRAMES);
+    //extract_voice_profile_s16((const short *)inputsamples, frameCount, 16000, 512, 256, 500.0f, v->voiceprofile);
+    //if(v->isvoiceprofilefirst)
+    //{
+    //  memcpy(v->firstprofile, v->voiceprofile, VOICE_NUM_BANDS * sizeof(float));
+    //  v->isvoiceprofilefirst = FALSE;
+    //}
+    //v->voiceindicator = voice_similarity_s16(v->voiceprofile, v->firstprofile);
 
-    RINGBUFFER_WRITE(state->micrb, samples, len);
+    //E("%i=%f", v->voiceindicator >= 0.94f, v->voiceindicator);
+    /*   
+    if(v->voiceindicator >= 0.94f)
+    {*/
+      short samples[STREAM_CHUNK_SIZE];
+      int len = frameCount;
+      if(len > STREAM_CHUNK_SIZE)
+      {
+        return;
+      }
+      memcpy(samples, inputsamples, (size_t)len * sizeof(short));
+      AUDIOGAIN_FILTER(samples, len, v->inframecount++, v->inmax, GAINNUMFRAMES);
+      RINGBUFFER_WRITE(state->micrb, samples, len);
+
+    /*}*/
   }
 }
 
@@ -223,6 +271,16 @@ void STATETYCHO_AUDIOCALLBACK(void *buffer, unsigned int frames)
     {
         // Read the exact number of frames Raylib's audio thread is asking for
         RINGBUFFER_READ(v->audiorb, out, frames);
+	
+	// RMS
+	float sum = 0.0f;
+	for (int i = 0; i < frames; i++)
+	{
+	      float sample = (float)out[i] / 32768.0f;
+	      sum += sample * sample;
+	}
+	v->rmsout = sqrtf(sum / frames);
+
         v->vowel = VOWELDETECTOR_ANALIZEFROMPCM((const short *)out, (int)frames, SAMPLE_RATE);
         AUDIOGAIN_FILTER(out, frames, v->outframecount++, v->outmax, GAINNUMFRAMES);
     }
@@ -233,9 +291,20 @@ void STATETYCHO_AUDIOCALLBACK(void *buffer, unsigned int frames)
         memset(buffer, 0, frames * sizeof(short));
         if (available > 0)
         {
-            RINGBUFFER_READ(v->audiorb, out, available);
-            v->vowel = VOWELDETECTOR_ANALIZEFROMPCM((const short *)out, available, SAMPLE_RATE);
-            AUDIOGAIN_FILTER(out, available, v->outframecount++, v->outmax, GAINNUMFRAMES);
+          RINGBUFFER_READ(v->audiorb, out, available);
+
+          // RMS
+	  float sum = 0.0f;
+	  for (int i = 0; i < frames; i++)
+	  {
+	      float sample = (float)out[i] / 32768.0f;
+	      sum += sample * sample;
+	  }
+	  v->rmsout = sqrtf(sum / frames);
+
+
+          v->vowel = VOWELDETECTOR_ANALIZEFROMPCM((const short *)out, available, SAMPLE_RATE);
+          AUDIOGAIN_FILTER(out, available, v->outframecount++, v->outmax, GAINNUMFRAMES);
         }
         v->isprebuffered = FALSE; 
     }
@@ -323,14 +392,20 @@ CRESULT STATETYCHO_START(int step)
             {
                 return CFAILED;
             }
-            memset(v, 0, sizeof(STATETYCHO));
+            memset(v, 0, sizeof(STATETYCHO));          
         } break;
         case 10:
         { 
-            v->wsc.host = "192.168.1.196";
-            v->wsc.port = 8079;
-            v->wsc.path = "";
-            v->wsc.use_ssl = 0; 
+            v->wsc.host = COMMONS_GETENVIROMENTOR("PERSONACLIENT_HOST", "yvonta.net");
+            if(!COMMONS_PARSEINT(COMMONS_GETENVIROMENTOR("PERSONACLIENT_PORT", "8078"), &v->wsc.port))
+            {   
+              v->wsc.port = 8078; 
+            }  
+            v->wsc.path = "/";
+            if(!COMMONS_PARSEINT(COMMONS_GETENVIROMENTOR("PERSONACLIENT_SSL", "1"), &v->wsc.use_ssl))
+            {   
+              v->wsc.use_ssl = 1;  
+            } 
             v->wsc.user_data = v;
             v->wsc.onreceivefun = STATETYCHO_ONRECEIVE;
             v->ws = WEBSOCKETCLIENT_CREATE(&v->wsc);
@@ -338,10 +413,16 @@ CRESULT STATETYCHO_START(int step)
             {
                 return CFAILED;
             }
-            
-            WEBSOCKETCLIENT_SERVICE(v->ws, -1);
         } break; 
         case 20:
+        {
+          v->sa = Spectrum_Init();
+          if(!v->sa)
+          {
+            return CFAILED; 
+          }
+        } break;
+        case 30:
         {
             v->isprebuffered = FALSE;
             int samplesnum = 16000 * 120; // 30 min capacity
@@ -359,25 +440,50 @@ CRESULT STATETYCHO_START(int step)
             
             PlayAudioStream(v->audio);
         } break;
-        case 30:
-        { 
-#ifdef __ANDROID__
-            if (v->micpermissiongranted)
-            {
-                return STATETYCHO_INIT_MIC();
-            }
-            else
-            {
-                ANDROID_REQUEST_MIC_PERMISSION();
-            }
-#else
+        case 40:
+        {
+           if(!COMMONS_PARSEFLOAT(COMMONS_GETENVIROMENTOR("PERSONACLIENT_THRESHOLD", "0.02f"), &v->vadthreshold))
+           {   
+              v->vadthreshold = 0.02f; 
+           }  
+#ifndef __ANDROID__
             return STATETYCHO_INIT_MIC();
 #endif
         } break;
-        case 40:
+        case 50:
         {
            v->subtitles = SUBTITLES_CREATE();
-        }
+        } break;
+        case 60:
+        {
+          const char *isenable = COMMONS_GETENVIROMENTOR("PERSONACLIENT_LCUSRELAYENABLE", "false");
+          const char *device = COMMONS_GETENVIROMENTOR("PERSONACLIENT_LCUSRELAYDEVICE", "/dev/ttyUSB0");
+          if(isenable && device && strcmp((char*)isenable, "true") == 0)
+          {
+            v->lights = LCUSRELAY_CREATE((char*)device, 1);
+          }  
+        } break;
+        case 70:
+        {
+          if(displaymanager_type == DISPLAYTYPE_3D)
+          {
+            v->camera.position   = (Vector3){ 0.0f, 1.5f, 8.0f };
+            v->camera.target     = (Vector3){ 0.0f, 1.5f, 0.0f };
+            v->camera.up         = (Vector3){ 0.0f, 1.0f, 0.0f };
+            v->camera.fovy       = 90.0f;
+            v->camera.projection = CAMERA_PERSPECTIVE;   
+          }
+          v->clonemanager = CLONEMANAGER_CREATE(
+            (CLONEMANAGER_BIRTH)CLONEDEUS_BIRTH, 
+            (CLONEMANAGER_DIE)CLONEDEUS_DIE,
+            (CLONEMANAGER_LIVE)CLONEDEUS_LIVE,
+            (CLONEMANAGER_APPEARENCE)CLONEDEUS_APPEARENCE
+          );
+          if(!v->clonemanager)
+          {
+            return CFAILED;
+          }
+        } break;
     }
     return CSUCCESS;
 }
@@ -397,6 +503,14 @@ CRESULT STATETYCHO_FINISH(int step)
         } break;
         case 20:
         {
+          if(v->sa)
+          {
+            Spectrum_Free(v->sa);
+            v->sa = NULL;
+          }
+        } break;
+        case 30:
+        {
             // Note: RemoveAudioStreamCallback isn't strictly required before unloading in Raylib, 
             // but unloading safely tears down the stream.
             UnloadAudioStream(v->audio);
@@ -404,55 +518,174 @@ CRESULT STATETYCHO_FINISH(int step)
             v->audiorb = NULL;
             free(v->storage);
         } break;
-        case 30:
+        case 40:
         {
           ma_device_uninit(&v->mic);    
           RINGBUFFER_DESTROY(v->micrb);
           v->micrb = NULL;
           free(v->micstorage);
         } break;
-        case 40:
+        case 50:
         {
           SUBTITLES_DESTROY(v->subtitles);
           v->subtitles = NULL;
-        }
+        } break;
+        case 60:
+        {
+          if(v->lights)
+          {
+            LCUSRELAY_DESTROY(v->lights, true);
+          }
+        } break;
+        case 70:
+        {
+          CLONEMANAGER_DESTROY(v->clonemanager);
+          v->clonemanager = NULL;
+        } break;
     }
     return CSUCCESS;
 }
 
-BOOL STATETYCHO_RENDER(float dt)
+BOOL STATETYCHO_RENDER(void *display, float dt)
 {
-    WEBSOCKETCLIENT_SERVICE(v->ws, -1);
+#ifdef __ANDROID__
+  static BOOL requestonce = TRUE;        
 
-    v->time += dt;
-    CLONESANTA_DRAWBACKGROUND(GetScreenWidth(), GetScreenHeight(), v->time);
-    CLONESANTA_DRAWCLONE((Vector2){ GetScreenWidth() / 2.0f, GetScreenHeight() / 2.0f + 20 }, 4.0f, v->lastvowel);
-    if(v->lastvowel != v->vowel && v->time >= v->goal)
+  if(!v->micpermissiongranted)
+  {
+      ANDROID_REQUEST_MIC_PERMISSION();
+  }
+  else if(requestonce)
+  {
+      STATETYCHO_INIT_MIC();
+      requestonce = FALSE;    
+  }
+#endif
+
+  WEBSOCKETCLIENT_SERVICE(v->ws, -1);
+
+  v->time += dt;
+    
+  CLONEMANAGER_RENDER(v->clonemanager, display, dt, v->rmsout, v->lastvowel);
+    
+  if(v->lastvowel != v->vowel && v->time >= v->goal)
+  {
+    v->lastvowel = v->vowel;
+    v->goal = v->time + 0.05f;
+  }
+  
+  if(displaymanager_type == DISPLAYTYPE_3D)
+  { 
+    // mic display
+    int saw = 200;
+    int sah = 100;
+    int sax = GetScreenWidth() - saw - 200;
+    int say = GetScreenHeight() - sah - 200;
+    int saspacing = 5;
+    float bar_width = (float)(saw-saspacing*2) / VISUAL_BINS;
+    Color c1 = GRAY;
+    Color c2 = BLACK;
+    if(v->isassistanttalking)
     {
-        v->lastvowel = v->vowel;
-        v->goal = v->time + 0.05f;
-    }    
+      c1 = GREEN;
+      c2 = DARKGREEN; 
+    }
+    else if(v->lights && v->voiceindicator < 0.94f)
+    {
+      c1 = RED;
+      c2 = MAROON;
+    }
+    else if(v->isspeaking)
+    {
+      c1 = BLUE;
+      c2 = DARKBLUE;
+    }
+    if(v->lights)
+    {
+      LCUSRELAY_SET(v->lights, v->isspeaking);
+    }
+
+    for(int i = 0; i < VISUAL_BINS; i++) 
+    {
+      // Calculate height for the main bar
+      float h = 0;
+      if(v && v->sa) 
+      {
+        h = v->sa->bins[i] * 10.f;// * 0.25f;
+      } 
+      if(h > (sah-saspacing*2)) 
+      {
+        h = (sah-saspacing*2);
+      }
+      
+      // Calculate height for the peak line
+      float ph = 0;
+      if(v && v->sa) 
+      {
+        ph = v->sa->peaks[i] * 5.f; // * 0.5f; 
+      }
+      if(ph > (sah-saspacing*2)) 
+      {
+        ph = (sah-saspacing*2);
+      }
+      // Draw the peak line (a thin 2-pixel tall line)
+      DrawRectangle(sax + saspacing + i * bar_width, say + saspacing + ((sah-saspacing*2) - ph)/2, bar_width - 2, ph, c2);
+      // Draw the main bar
+      DrawRectangle(sax + saspacing + i * bar_width, say + saspacing + ((sah-saspacing*2) - h)/2, bar_width - 2, h, c1);
+    }
+    DrawRectangleLinesEx((Rectangle){sax, say, saw, sah}, 4, c1);            
+    
+    
     SUBTITLES_UPDATE(v->subtitles, dt);
     SUBTITLES_DRAW(v->subtitles, GetScreenWidth(), GetScreenHeight());
     
-    if(IsKeyPressed(KEY_SPACE))
+    INPUTSWIPEDIRECTION swipe = INPUT_DETECTSWIPE(80.f, 120.f);
+    if(swipe != SWIPE_NONE)
     {
-        WEBSOCKETCLIENT_SENDCHAT(v->ws, "What is the capital of France?");
+      E("SWIPE %i!", (int)swipe);
+    } 
+
+    if(IsKeyPressed(KEY_RIGHT) || swipe == SWIPE_LEFT)
+    {
+      //v->isvoiceprofilefirst = TRUE;
+      CLONEMANAGER_SWITCH(
+       v->clonemanager,
+       (CLONEMANAGER_BIRTH)CLONESANTA_BIRTH, 
+       (CLONEMANAGER_DIE)CLONESANTA_DIE,
+       (CLONEMANAGER_LIVE)CLONESANTA_LIVE,
+       (CLONEMANAGER_APPEARENCE)CLONESANTA_APPEARENCE
+      );
+      return TRUE;
     }
+    if(IsKeyPressed(KEY_LEFT) || swipe == SWIPE_RIGHT)
+    {
+      //v->isvoiceprofilefirst = TRUE;
+      CLONEMANAGER_SWITCH(
+        v->clonemanager,
+        (CLONEMANAGER_BIRTH)CLONEDEUS_BIRTH, 
+        (CLONEMANAGER_DIE)CLONEDEUS_DIE,
+        (CLONEMANAGER_LIVE)CLONEDEUS_LIVE,
+        (CLONEMANAGER_APPEARENCE)CLONEDEUS_APPEARENCE
+      );
+      return TRUE;
+    }
+  } 
     
+  if(v->micrb)
+  {
     int micavailable = RINGBUFFER_AVAILABLEREAD(v->micrb);
     if(micavailable >= STREAM_CHUNK_SIZE)
-    {
-        short sendbuffer[STREAM_CHUNK_SIZE];
-        memset(sendbuffer, 0, sizeof(sendbuffer));
-    
-        if(micavailable > STREAM_CHUNK_SIZE)
-        {
-           micavailable = STREAM_CHUNK_SIZE;
-        }
-        RINGBUFFER_READ(v->micrb, sendbuffer, micavailable); 
-        WEBSOCKETCLIENT_SENDPCM(v->ws, (char*)sendbuffer, micavailable * sizeof(short));
+    { 
+      short sendbuffer[STREAM_CHUNK_SIZE];
+      memset(sendbuffer, 0, sizeof(sendbuffer));
+      
+      if(micavailable > STREAM_CHUNK_SIZE)
+      {
+        micavailable = STREAM_CHUNK_SIZE;
+      }
+      RINGBUFFER_READ(v->micrb, sendbuffer, micavailable);
+      WEBSOCKETCLIENT_SENDPCM(v->ws, (char*)sendbuffer, micavailable * sizeof(short));
     }
-  
-    return TRUE;
+  }
+  return TRUE;
 }

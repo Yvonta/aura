@@ -131,7 +131,7 @@ void CLONESANTA_DRAWBACKGROUND(int screenWidth, int screenHeight, float time)
     }
 
     // 9. Multi-Layered Swaying Snowfall
-    for (int i = 0; i < 90; i++) {
+    for (int i = 0; i < 30; i++) {
         // Layer 0: far/slow/small, Layer 1: mid, Layer 2: close/fast/large
         int layer = i % 3;
         float speed = 35.0f + layer * 28.0f;
@@ -1208,4 +1208,54 @@ void CLONESANTA_DRAWCLONE(Vector2 center, float s, VOWEL mouthVowel)
     DrawEllipse(x - 4.5f * s, y - 2.5f * s, 4.5f * s, 2.8f * s, (Color){ 255, 195, 195, 255 });
     DrawCircle(x - 8 * s, y + 0.5f * s, 1.5f * s, (Color){ 255, 210, 210, 255 });
 }
+
+CLONESANTA *CLONESANTA_BIRTH()
+{
+  CLONESANTA *v = malloc(sizeof(CLONESANTA));
+  if(!v)
+  {
+    return NULL;
+  }
+  memset(v, 0, sizeof(CLONESANTA));
+  
+  
+  return v;
+}
+
+void CLONESANTA_DIE(CLONESANTA *v)
+{
+  if(!v)
+  {
+    return;
+  }
+  
+  
+  free(v);
+}
+
+CRESULT CLONESANTA_LIVE(CLONESANTA *v, float volume, VOWEL vowel, float dt)
+{
+  if(!v)
+  {
+    return CFAILED;
+  }
+
+  v->time += dt;
+  v->vowel = vowel;
+  return CSUCCESS;
+}
+
+CRESULT CLONESANTA_APPEARENCE(CLONESANTA *v, void *display)
+{
+  if(!v)
+  {
+    return CFAILED;
+  }
+
+  CLONESANTA_DRAWBACKGROUND(GetScreenWidth(), GetScreenHeight(), v->time);
+  CLONESANTA_DRAWCLONE((Vector2){ GetScreenWidth() / 2.0f, GetScreenHeight() / 2.0f + 20 }, 7.0f, v->vowel);
+  return CSUCCESS;
+}
+
+
 

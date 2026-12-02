@@ -3,7 +3,7 @@
 STATEMANAGER *STATEMANAGER_CREATE(
   CRESULT (*statestartfun)(int),
   CRESULT (*statefinishfun)(int),
-  BOOL (*staterenderfun)(float),
+  BOOL (*staterenderfun)(void*,float),
   void (*amimatestart)(int, float),
   void (*amimatefinish)(int, float),
   int block
@@ -47,7 +47,7 @@ CRESULT STATEMANAGER_SWITCH(
   STATEMANAGER *v,
   CRESULT (*statestartfun)(int),
   CRESULT (*statefinishfun)(int),
-  BOOL (*staterenderfun)(float)
+  BOOL (*staterenderfun)(void*, float)
 )
 {
   if(!v)
@@ -62,7 +62,7 @@ CRESULT STATEMANAGER_SWITCH(
   return CSUCCESS;
 }
 
-BOOL STATEMANAGER_RENDER(STATEMANAGER *v, float dt)
+BOOL STATEMANAGER_RENDER(STATEMANAGER *v, void *display, float dt)
 {
    BOOL ret;
 
@@ -75,7 +75,7 @@ BOOL STATEMANAGER_RENDER(STATEMANAGER *v, float dt)
    {
      case 3:
      {
-       ret = v->staterenderfun(dt);
+       ret = v->staterenderfun(display, dt);
        if(!ret)
        {
          v->state = 2;

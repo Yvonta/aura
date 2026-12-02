@@ -1,4 +1,6 @@
+
 #include "websocketclient.h"
+#include "raylib.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -27,7 +29,7 @@ struct WEBSOCKETCLIENT {
 static int WEBSOCKETCLIENT_CALLBACK(struct lws *wsi, enum lws_callback_reasons reason,
                               void *user, void *in, size_t len)
 {
-    WEBSOCKETCLIENT *client = (WEBSOCKETCLIENT *)lws_context_user(lws_get_context(wsi));
+    WEBSOCKETCLIENT *v = (WEBSOCKETCLIENT *)lws_context_user(lws_get_context(wsi));
     
     // Als de clientinstantie is meegegeven via de wsi user data of context user data:
     // In deze opzet slaan we de client pointer op in de context user data of via wsi user per protocol.
@@ -35,53 +37,54 @@ static int WEBSOCKETCLIENT_CALLBACK(struct lws *wsi, enum lws_callback_reasons r
     
     switch (reason) {
         case LWS_CALLBACK_CLIENT_ESTABLISHED:
-            if(client) 
+            if(v) 
             {
-                client->is_connected = 1;
-                if (client->config.on_connect) 
+                WEBSOCKETCLIENT_SENDHELLO(v, "", "");
+                v->is_connected = 1;
+                if (v->config.on_connect) 
                 {
-                    client->config.on_connect(client->config.user_data);
+                    v->config.on_connect(v->config.user_data);
                 }
             }
             break;
 
         case LWS_CALLBACK_CLIENT_RECEIVE:
-            if (client && client->config.onreceivefun) 
+            if (v && v->config.onreceivefun) 
             {            
                 // Check if incoming data exceeds remaining buffer space
-                if(client->receivedbytes + len > sizeof(BUSPACKAGE)) 
+                if(v->receivedbytes + len > sizeof(BUSPACKAGE)) 
                 {
                   E("Error: Package size overflow! Resetting buffer.");
-                  client->receivedbytes = 0;
+                  v->receivedbytes = 0;
                   return -1; // Optional: close connection on protocol error
                 }
 
                 // Copy incoming chunk into our persistent session buffer
-                memcpy(((char*)&client->bp) + client->receivedbytes, in, len);
-                client->receivedbytes += len;
+                memcpy(((char*)&v->bp) + v->receivedbytes, in, len);
+                v->receivedbytes += len;
 
                 // Check if we have received the full fixed package
-                if(client->receivedbytes == sizeof(BUSPACKAGE)) 
+                if(v->receivedbytes == sizeof(BUSPACKAGE)) 
                 {
                  // Call your handler with the complete fixed-size block
-                  client->config.onreceivefun(wsi, &client->bp);
-                  client->receivedbytes = 0; 
+                  v->config.onreceivefun(wsi, &v->bp);
+                  v->receivedbytes = 0; 
                 }
             }
             break;
 
         case LWS_CALLBACK_CLIENT_WRITEABLE:
-            if(!client || !client->rb) 
+            if(!v || !v->rb) 
             {
               break;
             }
             
-            size_t available = PACKAGERING_AVAILABLEREAD(client->rb);
+            size_t available = PACKAGERING_AVAILABLEREAD(v->rb);
             if(available > 0)
             {
                BUSPACKAGE bp; 
-               PACKAGERING_READ(client->rb, &bp);
-               if(WEBSOCKETCLIENT_SEND(client, &bp) < 0) 
+               PACKAGERING_READ(v->rb, &bp);
+               if(WEBSOCKETCLIENT_SEND(v, &bp) < 0) 
                {
                   return -1; // Verbinding sluiten bij schrijffout
                }
@@ -95,23 +98,28 @@ static int WEBSOCKETCLIENT_CALLBACK(struct lws *wsi, enum lws_callback_reasons r
 
         case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
             E("[LWS Client] Verbindingsfout: %s", (in ? (char *)in : "(geen reden)"));
-            if (client) {
-                client->is_connected = 0;
+            if(v)
+            {
+              v->is_connected = 0;
             }
             break;
 
         case LWS_CALLBACK_CLIENT_CLOSED:
-            if (client) {
-                client->is_connected = 0;
-                if (client->config.on_close) {
-                    client->config.on_close(client->config.user_data);
+            if(v) 
+            {
+                v->is_connected = 0;
+                if(v->config.on_close) 
+                {
+                  v->config.on_close(v->config.user_data);
                 }
             }
             break;
        case LWS_CALLBACK_EVENT_WAIT_CANCELLED:
-          if (client && client->wsi && client->is_connected) {
-              if (PACKAGERING_AVAILABLEREAD(client->rb) > 0) {
-                  lws_callback_on_writable(client->wsi);
+          if(v && v->wsi && v->is_connected) 
+          {
+              if(PACKAGERING_AVAILABLEREAD(v->rb) > 0) 
+              {
+                  lws_callback_on_writable(v->wsi);
               }
           }
           break;     
@@ -133,6 +141,17 @@ static struct lws_protocols protocols[] = {
     { NULL, NULL, 0, 0, 0, NULL, 0 } // Terminator
 };
 
+
+void WEBSOCKETCLIENT_LOGEMIT(int level, const char *line)
+{
+  if(!line)
+  {
+    return;
+  }
+  int len = strcspn(line, "\r\n");
+  E("personaclient (%i): %.*s", level, len, line);
+}
+
 WEBSOCKETCLIENT *WEBSOCKETCLIENT_CREATE(const WEBSOCKETCLIENTCONFIG *config)
 {
     if(!config)
@@ -148,6 +167,8 @@ WEBSOCKETCLIENT *WEBSOCKETCLIENT_CREATE(const WEBSOCKETCLIENTCONFIG *config)
     memset(client, 0, sizeof(WEBSOCKETCLIENT));
     memcpy(&client->config, config, sizeof(WEBSOCKETCLIENTCONFIG));
     
+       
+
     
     client->rb = PACKAGERING_CREATE(client->storage, WS_RINGBUFFER);
     
@@ -160,6 +181,31 @@ WEBSOCKETCLIENT *WEBSOCKETCLIENT_CREATE(const WEBSOCKETCLIENTCONFIG *config)
     info.gid = -1;
     info.uid = -1;
     info.user = client; // Koppel client struct aan context user data
+    info.options |= LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT;
+    
+#if defined(PLATFORM_ANDROID)    
+int ca_size = 0;
+unsigned char *ca_raw = LoadFileData("cacert.pem", &ca_size);
+if (!ca_raw) 
+{
+  free(client);
+  E("ERROR: cacert.pem missing in assets!");
+  return NULL;
+}
+
+// mbedTLS wil een PEM-string met afsluitende NUL
+unsigned char *ca_pem = malloc(ca_size + 1);
+memcpy(ca_pem, ca_raw, ca_size);
+ca_pem[ca_size] = '\0';
+UnloadFileData(ca_raw);
+
+info.client_ssl_ca_mem     = ca_pem;
+info.client_ssl_ca_mem_len = ca_size + 1;   // inclusief de NUL
+#endif    
+    
+
+    // In WEBSOCKETCLIENT_CREATE, vlak voor lws_create_context(&info):
+    lws_set_log_level(LLL_ERR | LLL_WARN | LLL_NOTICE | LLL_INFO | LLL_CLIENT, WEBSOCKETCLIENT_LOGEMIT); 
 
     client->context = lws_create_context(&info);
     if(!client->context) 
@@ -292,6 +338,7 @@ int WEBSOCKETCLIENT_SENDCHAT(WEBSOCKETCLIENT *v, char *msg)
     
     BUSPACKAGE_DESTROY(bp);
     
+    lws_callback_on_writable(v->wsi);
     lws_cancel_service(v->context);
     
     return sizeof(BUSPACKAGE);
@@ -333,6 +380,7 @@ int WEBSOCKETCLIENT_SENDPCM(WEBSOCKETCLIENT *v, char *pcm, int len)
     
     BUSPACKAGE_DESTROY(bp);
     
+    lws_callback_on_writable(v->wsi);
     lws_cancel_service(v->context);
     
     return sizeof(BUSPACKAGE);
@@ -366,6 +414,104 @@ int WEBSOCKETCLIENT_SENDEND(WEBSOCKETCLIENT *v)
     
     BUSPACKAGE_DESTROY(bp);
     
+    lws_callback_on_writable(v->wsi);
+    lws_cancel_service(v->context);
+    
+    return sizeof(BUSPACKAGE);
+}
+
+int WEBSOCKETCLIENT_SENDMOVEMENT(WEBSOCKETCLIENT *v, float directionx, float directiony, float directionz, float acceleration, int posture)
+{
+    if (!v || !v->wsi || !v->is_connected || !v->rb) return -1;
+
+    size_t available = PACKAGERING_AVAILABLEWRITE(v->rb); 
+    if(available <= 0)
+    {
+      return -1;
+    }
+
+    BUSPACKAGE *bp = BUSPACKAGE_CREATE();
+    
+    if(!bp)
+    {
+      return -1;
+    }
+    
+    memset(bp, 0, sizeof(BUSPACKAGE));
+    bp->fixed = 0xDEADBEEF;
+    bp->type = (uint16_t)BUSPACKAGEMT_MOVEMENT;
+    bp->payloadlen = sizeof(BUSPACKAGEMOVEMENT);
+
+    if(bp->payloadlen > sizeof(bp->payload))
+    {
+      E("Error: Payload to big!");
+      BUSPACKAGE_DESTROY(bp);
+      return -1;
+      //bp->payloadlen = sizeof(bp->payload);
+    }
+    
+    BUSPACKAGEMOVEMENT movement;
+    memset(&movement, 0, sizeof(BUSPACKAGEMOVEMENT));
+    movement.directionx = directionx;
+    movement.directiony = directiony;
+    movement.directionz = directionz;
+    movement.acceleration = acceleration;
+    movement.posture = posture;
+      
+    memcpy(bp->payload, &movement, bp->payloadlen);
+
+    PACKAGERING_WRITE(v->rb, bp); 
+    
+    BUSPACKAGE_DESTROY(bp);
+    
+    lws_callback_on_writable(v->wsi);
+    lws_cancel_service(v->context);
+    
+    return sizeof(BUSPACKAGE);
+}
+
+int WEBSOCKETCLIENT_SENDHELLO(WEBSOCKETCLIENT *v, char* apikey, char* creatureid)
+{
+    if (!v || !apikey || !creatureid || !v->wsi || !v->is_connected || !v->rb) return -1;
+
+    size_t available = PACKAGERING_AVAILABLEWRITE(v->rb); 
+    if(available <= 0)
+    {
+      return -1;
+    }
+
+    BUSPACKAGE *bp = BUSPACKAGE_CREATE();
+    
+    if(!bp)
+    {
+      return -1;
+    }
+    
+    memset(bp, 0, sizeof(BUSPACKAGE));
+    bp->fixed = 0xDEADBEEF;
+    bp->type = (uint16_t)BUSPACKAGEMT_HELLO;
+    bp->payloadlen = sizeof(BUSPACKAGEHELLO);
+
+    if(bp->payloadlen > sizeof(bp->payload))
+    {
+      E("Error: Payload to big!");
+      BUSPACKAGE_DESTROY(bp);
+      return -1;
+      //bp->payloadlen = sizeof(bp->payload);
+    }
+    
+    BUSPACKAGEHELLO hello;
+    memset(&hello, 0, sizeof(BUSPACKAGEHELLO));
+    memcpy(hello.apikey, apikey, strlen(apikey) > 128 ? 128 : strlen(apikey));
+    memcpy(hello.creatureid, creatureid, strlen(creatureid) > 128 ? 128 : strlen(creatureid));
+      
+    memcpy(bp->payload, &hello, bp->payloadlen);
+
+    PACKAGERING_WRITE(v->rb, bp); 
+    
+    BUSPACKAGE_DESTROY(bp);
+    
+    lws_callback_on_writable(v->wsi);
     lws_cancel_service(v->context);
     
     return sizeof(BUSPACKAGE);

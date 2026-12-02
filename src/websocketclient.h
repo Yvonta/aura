@@ -1,15 +1,17 @@
 #pragma once
 
-#include <libwebsockets.h>
-#include <stdbool.h>
-#include <stddef.h>
-
 #include "config.h"
 #include "commons.h"
 #include "linkedlist.h"
 #include "log.h"
+
+#include <libwebsockets.h>
+#include <stdbool.h>
+#include <stddef.h>
+
 #include "buspackage.h"
 #include "packagering.h"
+
 
 // Callback functies voor gebeurtenissen
 typedef void (*lws_client_connect_cb)(void *user_data);
@@ -43,6 +45,8 @@ int WEBSOCKETCLIENT_SEND(WEBSOCKETCLIENT *v, BUSPACKAGE *bp);
 int WEBSOCKETCLIENT_SENDCHAT(WEBSOCKETCLIENT *v, char *msg);
 int WEBSOCKETCLIENT_SENDPCM(WEBSOCKETCLIENT *v, char *pcm, int len);
 int WEBSOCKETCLIENT_SENDEND(WEBSOCKETCLIENT *v);
+int WEBSOCKETCLIENT_SENDMOVEMENT(WEBSOCKETCLIENT *v, float directionx, float directiony, float directionz, float acceleration, int posture);
+int WEBSOCKETCLIENT_SENDHELLO(WEBSOCKETCLIENT *v, char* apikey, char* creatureid);
 
 bool WEBSOCKETCLIENT_ISCONNECTED(WEBSOCKETCLIENT *client);
 

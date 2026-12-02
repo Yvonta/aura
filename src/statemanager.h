@@ -8,10 +8,10 @@
 typedef struct {
   int (*statestartfunwait)(int);
   int (*statefinishfunwait)(int);
-  short (*staterenderfunwait)(float);
+  short (*staterenderfunwait)(void*, float);
   int (*statestartfun)(int);
   int (*statefinishfun)(int);
-  short (*staterenderfun)(float);
+  short (*staterenderfun)(void*, float);
   int state;
   int step;
   int block;
@@ -22,7 +22,7 @@ typedef struct {
 STATEMANAGER *STATEMANAGER_CREATE(
   int (*statestartfun)(int),
   int (*statefinishfun)(int),
-  short (*staterenderfun)(float),
+  short (*staterenderfun)(void*, float),
   void (*amimatestart)(int, float),
   void (*amimatefinish)(int, float),
   int block
@@ -32,6 +32,6 @@ CRESULT STATEMANAGER_SWITCH(
   STATEMANAGER *v,
   int (*statestartfun)(int),
   int (*statefinishfun)(int),
-  short (*staterenderfun)(float)
+  short (*staterenderfun)(void*, float)
 );
-BOOL STATEMANAGER_RENDER(STATEMANAGER *v, float dt);
+BOOL STATEMANAGER_RENDER(STATEMANAGER *v, void *display, float dt);

@@ -13,6 +13,16 @@
 #include "commons.h"
 #include "linkedlist.h"
 
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
+#define LOG_TAG "personaclient"
+#define LOGI(...) LOG_MSG(__VA_ARGS__)
+#define LOGW(...) LOG_MSG(__VA_ARGS__)
+#define LOGE(...) LOG_MSG(__VA_ARGS__)
+
 #define LOG_MAX_PATH 1024
 
 #define E(...) LOG_MSG(__VA_ARGS__)

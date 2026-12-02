@@ -32,6 +32,11 @@ void RINGBUFFER_DESTROY(RINGBUFFER *v)
 
 size_t RINGBUFFER_AVAILABLEREAD(RINGBUFFER *v) 
 {
+    if(!v)
+    {
+      return 0;
+    }
+    
     if(v->writeptr >= v->readptr) 
     {
         return v->writeptr - v->readptr;
@@ -41,12 +46,22 @@ size_t RINGBUFFER_AVAILABLEREAD(RINGBUFFER *v)
 
 size_t RINGBUFFER_AVAILABLEWRITE(RINGBUFFER *v) 
 {
+    if(!v)
+    {
+      return 0;
+    }
+
     // We laten altijd 1 sample leeg om read/write pointer onderscheid te maken
     return v->sizesamples - RINGBUFFER_AVAILABLEREAD(v) - 1;
 }
 
 size_t RINGBUFFER_WRITE(RINGBUFFER *v, const short *data, size_t numsamples) 
 {
+    if(!v || !data)
+    {
+      return 0;
+    }
+
     size_t available = RINGBUFFER_AVAILABLEWRITE(v);
     if(numsamples > available)
     {
@@ -62,6 +77,11 @@ size_t RINGBUFFER_WRITE(RINGBUFFER *v, const short *data, size_t numsamples)
 
 size_t RINGBUFFER_READ(RINGBUFFER *v, short *data, size_t numsamples) 
 {
+    if(!v || !data)
+    {
+      return 0;
+    }
+
     size_t available = RINGBUFFER_AVAILABLEREAD(v);
     if(numsamples > available) 
     {

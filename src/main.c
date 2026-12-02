@@ -4,10 +4,6 @@
 #include "log.h"
 #include "app.h"
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
-
 BOOL loop = TRUE;
 APP *app = NULL;
 
