@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.yvonta.aura</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>CC0-1.0</project_license>
+  <name>Yvonta Aura</name>
+  <summary>AI persona cloning application</summary>
+
+  <developer id="com.yvonta">
+    <name>Yvonta</name>
+  </developer>
+
+  <description>
+    <p>
+      Yvonta Aura is an AI persona cloning and interactive audio/visual client application.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">com.yvonta.aura.desktop</launchable>
+
+  <url type="homepage">https://yvonta.com</url>
+
+  <releases>
+    <release version="0.0.1" date="2026-12-04" />
+  </releases>
+</component>

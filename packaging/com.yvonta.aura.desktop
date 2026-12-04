@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Yvonta Aura
+Comment=AI persona cloning application
+Exec=/usr/bin/aura
+Icon=com.yvonta.aura
+Terminal=false
+Categories=AudioVideo;Audio;
