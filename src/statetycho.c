@@ -425,7 +425,7 @@ CRESULT STATETYCHO_START(int step)
         case 30:
         {
             v->isprebuffered = FALSE;
-            int samplesnum = 16000 * 120; // 30 min capacity
+            int samplesnum = 16000 * 600; // 10 min capacity
             v->storage = malloc(samplesnum * sizeof(short));
             if(!v->storage)
             {
