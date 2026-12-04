@@ -205,7 +205,7 @@ info.client_ssl_ca_mem_len = ca_size + 1;   // inclusief de NUL
     
 
     // In WEBSOCKETCLIENT_CREATE, vlak voor lws_create_context(&info):
-    lws_set_log_level(LLL_ERR | LLL_WARN | LLL_NOTICE | LLL_INFO | LLL_CLIENT, WEBSOCKETCLIENT_LOGEMIT); 
+    lws_set_log_level(LLL_ERR | LLL_WARN /*| LLL_NOTICE | LLL_INFO | LLL_CLIENT*/, WEBSOCKETCLIENT_LOGEMIT); 
 
     client->context = lws_create_context(&info);
     if(!client->context) 

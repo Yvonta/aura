@@ -571,7 +571,7 @@ BOOL STATETYCHO_RENDER(void *display, float dt)
   if(v->lastvowel != v->vowel && v->time >= v->goal)
   {
     v->lastvowel = v->vowel;
-    v->goal = v->time + 0.05f;
+    v->goal = v->time + 0.001f;
   }
   
   if(displaymanager_type == DISPLAYTYPE_3D)
