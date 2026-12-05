@@ -1,4 +1,16 @@
+/android-keystores/
 /build/
 /build-deb/
 /raylib/
+/app/
+/gradle/
+/third_party/
 *.cmake
+/build.gradle
+/Configure
+/gradle.properties
+/gradlew
+/gradlew.bat
+/local.properties
+/settings.gradle
+/.gradle

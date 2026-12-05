@@ -143,13 +143,13 @@ void STATETYCHO_ON_MIC_PERMISSION_RESULT(BOOL granted)
 }
 
 JNIEXPORT void JNICALL
-Java_com_yvonta_personaclient_MainActivity_nativeSetActivity(JNIEnv *env, jobject thiz)
+Java_com_yvonta_aura_MainActivity_nativeSetActivity(JNIEnv *env, jobject thiz)
 {
     STATETYCHO_SET_ANDROID_ACTIVITY(env, thiz);
 }
 
 JNIEXPORT void JNICALL
-Java_com_yvonta_personaclient_MainActivity_nativeOnMicPermissionResult(JNIEnv *env, jobject thiz, jboolean granted)
+Java_com_yvonta_aura_MainActivity_nativeOnMicPermissionResult(JNIEnv *env, jobject thiz, jboolean granted)
 {
     (void)env;
     (void)thiz;
